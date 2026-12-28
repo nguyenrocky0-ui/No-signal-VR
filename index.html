@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{margin:0;background:#000;font-family:monospace;color:#fff}
+#load{position:fixed;inset:0;background:#1a1aff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:40px;z-index:5}
+#bar{position:absolute;bottom:40px;left:10%;width:80%;height:16px;background:#223}
+#fill{height:100%;width:0;background:#a020f0}
+#menu{position:fixed;inset:0;background:#111;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:4}
+input,button{font-size:24px;padding:8px}
+</style></head><body>
+<div id="load">NO SIGNAL<div id="bar"><div id="fill"></div></div></div>
+<div id="menu">
+<div>Name</div><input id="name" value="MONKE" maxlength="12">
+<div>Color</div><input id="color" type="color" value="#ffffff">
+<div>Staff code (numbers only)</div><input id="pfid" type="password" inputmode="numeric" pattern="[0-9]*" placeholder="leave empty if not staff">
+<button id="go">Join public server</button>
+</div>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {VRButton} from 'three/addons/webxr/VRButton.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {Reflector} from 'three/addons/objects/Reflector.js';
+
+const STAFF_CODE = '255416';
+const fill = document.getElementById('fill');
+const menu = document.getElementById('menu');
+let progress = 0;
+const fake = setInterval(()=>{progress=Math.min(progress+2,90);fill.style.width=progress+'%'},60);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.xr.enabled = true;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xdfe9ee);
+const cam = new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.05,100);
+const rig = new THREE.Group();
+rig.add(cam);
+scene.add(rig);
+scene.add(new THREE.HemisphereLight(0xffffff,0x889999,1.4));
+
+const mat = c => new THREE.MeshStandardMaterial({color:c});
+const box = (w,h,d,x,y,z,c)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(x,y,z);scene.add(m);return m};
+// lobby: floor, ceiling, walls
+box(20,0.2,20,0,-0.1,0,0xf4f8f8);
+box(20,0.2,20,0,4,0,0xffffff);
+box(7,4,0.3,-6.5,2,-10,0xe8f0f2);box(7,4,0.3,6.5,2,-10,0xe8f0f2);box(6,1,0.3,0,3.5,-10,0xe8f0f2);
+box(20,4,0.3,0,2,10,0xe8f0f2);
+box(0.3,4,20,-10,2,0,0xe8f0f2);
+box(0.3,4,20,10,2,0,0xe8f0f2);
+// reception desk and a few pillars
+box(4,1,1,0,0.5,4,0x9fb8c4);
+for(const x of [-6,6]) for(const z of [-3,3]) box(0.6,4,0.6,x,2,z,0xcfdde2);
+// staff room wall with door at the back
+
+
+
+const door = box(6,3,0.3,0,1.5,-10,0xb03030);
+const scanner = box(0.4,0.6,0.2,3.6,1.4,-9.8,0x222222);
+// staff room: gaming room with RGB strips and a gaming PC
+box(16,0.2,8,0,-0.1,-14,0x15151f);
+box(16,0.2,8,0,4,-14,0x101018);
+box(16,4,0.3,0,2,-18,0x1b1b28);
+box(0.3,4,8,-8,2,-14,0x1b1b28);
+box(0.3,4,8,8,2,-14,0x1b1b28);
+const strips=[];
+const strip=(w,h,d,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshBasicMaterial({color:0xff0000}));m.position.set(x,y,z);scene.add(m);strips.push(m)};
+strip(15.6,0.08,0.08,0,3.9,-17.8);
+strip(0.08,0.08,7.6,-7.8,3.9,-14);
+strip(0.08,0.08,7.6,7.8,3.9,-14);
+strip(15.6,0.08,0.08,0,0.1,-17.8);
+strip(0.08,0.08,7.6,-7.8,0.1,-14);
+strip(0.08,0.08,7.6,7.8,0.1,-14);
+strip(15.6,0.08,0.08,0,3.9,-10.3);
+box(5,0.1,1.6,0,0.9,-16.6,0x2a2a35);
+box(0.1,0.9,1.4,-2.4,0.45,-16.6,0x2a2a35);
+box(0.1,0.9,1.4,2.4,0.45,-16.6,0x2a2a35);
+box(0.5,1,0.6,3.4,0.5,-16.6,0x0a0a0f);
+strip(0.04,0.8,0.04,3.66,0.5,-16.3);
+const pcScreen=box(2.2,1.2,0.08,0,1.6,-17.1,0x000000);
+const pcGlow=new THREE.Mesh(new THREE.PlaneGeometry(2,1),new THREE.MeshBasicMaterial({color:0x3050ff}));
+pcGlow.position.set(0,1.6,-17.05);scene.add(pcGlow);
+// working mirror on the lobby's left wall
+const mirror=new Reflector(new THREE.PlaneGeometry(4,2.4),{textureWidth:1024,textureHeight:1024,color:0xbbbbbb});
+mirror.position.set(-9.74,1.8,0);mirror.rotation.y=Math.PI/2;scene.add(mirror);
+box(0.05,2.6,4.2,-9.78,1.8,0,0x333333);
+
+function label(text){
+  const c=document.createElement('canvas');c.width=512;c.height=128;
+  const g=c.getContext('2d');g.fillStyle='rgba(0,0,0,0.6)';g.fillRect(0,0,512,128);
+  g.fillStyle='#fff';g.font='48px monospace';g.textAlign='center';g.fillText(text,256,80);
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c)}));
+  s.scale.set(0.5,0.125,1);return s;
+}
+
+// player model
+const body = new THREE.Group();
+scene.add(body);
+let nameplate;
+new GLTFLoader().load('plushie.glb', g=>{
+  g.scene.scale.setScalar(0.03);
+  body.add(g.scene);
+  clearInterval(fake);fill.style.width='100%';
+  setTimeout(()=>{document.getElementById('load').style.display='none';menu.style.display='flex'},500);
+}, e=>{ if(e.total) progress=Math.max(progress,e.loaded/e.total*90) });
+
+document.getElementById('go').onclick = ()=>{
+  const n=document.getElementById('name').value;
+  const id=document.getElementById('pfid').value;
+  window.me={name:n,id,staff:id===STAFF_CODE};
+  body.traverse(o=>{if(o.isMesh&&o.material.color) o.material.color.set(document.getElementById('color').value)});
+  nameplate=label(n);
+  scene.add(nameplate);
+  menu.style.display='none';
+  document.body.appendChild(VRButton.createButton(renderer));
+};
+
+// hands and arm locomotion
+const hands=[0,1].map(i=>{
+  const c=renderer.xr.getController(i);
+  const s=new THREE.Mesh(new THREE.SphereGeometry(0.06),mat(0x222222));
+  c.add(s);rig.add(c);
+  c.userData={prev:new THREE.Vector3(),grip:false};
+  c.addEventListener('squeezestart',()=>{c.userData.grip=true;c.userData.prev.copy(c.position)});
+  c.addEventListener('squeezeend',()=>{c.userData.grip=false});
+  return c;
+});
+let vel=new THREE.Vector3();
+const clock=new THREE.Clock();
+renderer.setAnimationLoop(()=>{
+  const dt=Math.min(clock.getDelta(),0.05);
+  strips.forEach((s,i)=>s.material.color.setHSL((clock.elapsedTime*0.1+i*0.09)%1,1,0.55));
+  for(const h of hands){
+    if(h.userData.grip){
+      const d=h.position.clone().sub(h.userData.prev);
+      d.applyQuaternion(rig.quaternion);
+      rig.position.sub(d);
+      vel.copy(d).multiplyScalar(-1/Math.max(dt,0.001));
+      h.userData.prev.copy(h.position);
+    }
+  }
+  if(!hands.some(h=>h.userData.grip)){vel.multiplyScalar(0.9);rig.position.addScaledVector(vel,dt)}
+  rig.position.y=Math.max(rig.position.y,0);
+  // keep body under head
+  const head=new THREE.Vector3();cam.getWorldPosition(head);
+  body.position.set(head.x,head.y-0.9,head.z);
+  body.rotation.y=cam.getWorldQuaternion(new THREE.Quaternion()) && new THREE.Euler().setFromQuaternion(cam.getWorldQuaternion(new THREE.Quaternion()),'YXZ').y;
+  if(nameplate) nameplate.position.set(head.x,head.y+0.45,head.z);
+  // staff door
+  if(window.me){
+    const near=head.distanceTo(scanner.position)<2.5;
+    const open=near&&window.me.staff;
+    door.position.y+=((open?4.8:1.5)-door.position.y)*0.08;
+    scanner.material.color.set(near?(window.me.staff?0x20c040:0xe02020):0x222222);
+  }
+  renderer.render(scene,cam);
+});
+addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()});
+</script></body></html>
